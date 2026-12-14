@@ -64,6 +64,7 @@ const Dashboard = () => {
   const [statsCardsData, setStatsCardsData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [coursesLoadFailed, setCoursesLoadFailed] = useState(false);
+  const [dashboardRetry, setDashboardRetry] = useState(0);
   const [learningStreak] = useState(() => {
     const stored = Number.parseInt(localStorage.getItem("streak") || "0", 10);
     return Number.isFinite(stored) ? Math.max(0, stored) : 0;
@@ -75,54 +76,88 @@ const Dashboard = () => {
     }
   }, [loading]);
 
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const token = localStorage.getItem("token");
-        const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
-        const [coursesResult, certificateResult, analyticsResult, statsResult] =
-          await Promise.allSettled([
-            apiFetch("/api/courses", { headers }),
-            apiFetch("/api/certificate/list", { headers }),
-            apiFetch("/api/analytics", { headers }),
-            apiFetch("/api/courses/stats/cards", { headers }),
-          ]);
 
-        if (coursesResult.status === "fulfilled" && coursesResult.value.ok) {
-          setCourses(await coursesResult.value.json());
-        } else {
-          setCoursesLoadFailed(true);
-        }
+useEffect(() => {
+  const load = async () => {
+    setLoading(true);
+    setCoursesLoadFailed(false);
 
-        if (certificateResult.status === "fulfilled" && certificateResult.value.ok) {
-          setCertificateData(await certificateResult.value.json());
-        }
+    try {
+      const token = localStorage.getItem("token");
+      const headers = {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      };
 
-        if (analyticsResult.status === "fulfilled" && analyticsResult.value.ok) {
-          setAnalyticsData(await analyticsResult.value.json());
-        }
+      const [
+        coursesResult,
+        certificateResult,
+        analyticsResult,
+        statsResult,
+      ] = await Promise.allSettled([
+        apiFetch("/api/courses", { headers }),
+        apiFetch("/api/certificate/list", { headers }),
+        apiFetch("/api/analytics", { headers }),
+        apiFetch("/api/courses/stats/cards", { headers }),
+      ]);
 
-        // Real backend shape of /api/courses/stats/cards is:
-        // { totalCourses, completedCourses, hoursLearned, certificates }
-        // The course list must not depend on the stats request: if stats fail,
-        // courses and the AI lesson banner still operate correctly.
-        if (statsResult.status === "fulfilled" && statsResult.value.ok) {
-          try {
-            const stats = await statsResult.value.json();
-            setStatsCardsData(stats);
-          } catch (statsError) {
-            console.error("Error parsing dashboard stats:", statsError);
-          }
+      if (coursesResult.status === "fulfilled" && coursesResult.value.ok) {
+  try {
+    const coursesData = await coursesResult.value.json();
+
+    if (Array.isArray(coursesData)) {
+      setCourses(coursesData);
+      setCoursesLoadFailed(false);
+    } else {
+      setCourses([]);
+      setCoursesLoadFailed(true);
+    }
+  } catch (error) {
+    console.error("Error parsing courses:", error);
+    setCourses([]);
+    setCoursesLoadFailed(true);
+  }
+} else {
+  setCourses([]);
+  setCoursesLoadFailed(true);
+}
+
+      if (certificateResult.status === "fulfilled" && certificateResult.value.ok) {
+  try {
+    setCertificateData(await certificateResult.value.json());
+  } catch (error) {
+    console.error("Error parsing dashboard certificates:", error);
+  }
+}
+
+      if (analyticsResult.status === "fulfilled" && analyticsResult.value.ok) {
+  try {
+    setAnalyticsData(await analyticsResult.value.json());
+  } catch (error) {
+    console.error("Error parsing dashboard analytics:", error);
+  }
+}
+
+      if (statsResult.status === "fulfilled" && statsResult.value.ok) {
+        try {
+          const stats = await statsResult.value.json();
+          setStatsCardsData(stats);
+        } catch (statsError) {
+          console.error("Error parsing dashboard stats:", statsError);
         }
-      } catch (error) {
-        console.error("Error fetching dashboard data:", error);
-        setCoursesLoadFailed(true);
-      } finally {
-        setLoading(false);
       }
-    };
-    load();
-  }, []);
+    } catch (error) {
+      console.error("Error fetching dashboard data:", error);
+      setCourses([]);
+      setCoursesLoadFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  load();
+}, [dashboardRetry]);
+
 
   const enrolledCourses = useMemo(
     () =>
@@ -440,57 +475,93 @@ const Dashboard = () => {
               </button>
             </div>
           </div>
-          <div
-            id="dashboardCourseSlider"
-            className="dashboard-course-slider scrollbar-hide flex snap-x gap-5 overflow-x-auto pb-4"
-          >
-            {courses.slice(0, 10).map((course) => {
-              const enrolled = user?.purchasedCourses?.some((entry) =>
-                matchesCourse(entry, course.id),
-              );
-              return (
-                <article
-                  key={course.id}
-                  className="dashboard-course-card group w-[300px] flex-none snap-start overflow-hidden rounded-2xl border border-border bg-card shadow-sm sm:w-[330px]"
-                >
-                  <div className="course-artwork-shell relative aspect-[16/9] overflow-hidden">
-                    <img
-                      src={artworkFor(course.title)}
-                      alt={course.title}
-                      className="course-artwork h-full w-full object-cover transition duration-300 group-hover:scale-[1.025]"
-                    />
-                    <div className="absolute bottom-3 right-3">
-                      <CourseCardMeta courseId={course.id} />
-                    </div>
-                  </div>
-                  <div className="p-5">
-                    <h3 className="line-clamp-2 font-extrabold text-main">{course.title}</h3>
-                    <p className="mt-2 text-sm text-muted">
-                      {course.lessons || "Lessons available"} · {course.level || "All levels"}
-                    </p>
-                    <div className="mt-5 flex items-center justify-between gap-3">
-                      <span
-                        className={`font-extrabold ${Number(course.priceValue || 0) === 0 ? "text-emerald-500" : "text-main"}`}
-                      >
-                        {Number(course.priceValue || 0) === 0 ? "Free" : `₹${course.priceValue}`}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          enrolled ? navigate(`/learning/${course.id}`) : enrollAndPreview(course)
-                        }
-                        className={BLUE_BUTTON}
-                      >
-                        {enrolled ? "Open course" : "View course"}
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </section>
+{coursesLoadFailed ? (
+  <div
+    role="alert"
+    className="flex w-full flex-col items-center justify-center rounded-2xl border border-red-500/20 bg-red-500/5 px-6 py-10 text-center"
+  >
+    <h3 className="text-lg font-bold text-main">
+      Unable to load courses
+    </h3>
+    <p className="mt-2 text-sm text-muted">
+      We couldn't retrieve the available courses. Please check your connection and try again.
+    </p>
+    <button
+      type="button"
+      onClick={() => setDashboardRetry((attempt) => attempt + 1)}
+      className={`${BLUE_BUTTON} mt-5`}
+    >
+      Try again
+    </button>
+  </div>
+) : courses.length === 0 ? (
+  <p className="w-full py-8 text-center text-sm text-muted">
+    No courses are available right now.
+  </p>
+) : (
+  <div
+    id="dashboardCourseSlider"
+    className="dashboard-course-slider scrollbar-hide flex snap-x gap-5 overflow-x-auto pb-4"
+  >
+    {courses.slice(0, 10).map((course) => {
+      const enrolled = user?.purchasedCourses?.some((entry) =>
+        matchesCourse(entry, course.id),
+      );
 
+      return (
+        <article
+          key={course.id}
+          className="dashboard-course-card group w-[300px] flex-none snap-start overflow-hidden rounded-2xl border border-border bg-card shadow-sm sm:w-[330px]"
+        >
+          <div className="course-artwork-shell relative aspect-[16/9] overflow-hidden">
+            <img
+              src={artworkFor(course.title)}
+              alt={course.title}
+              className="course-artwork h-full w-full object-cover transition duration-300 group-hover:scale-[1.025]"
+            />
+            <div className="absolute bottom-3 right-3">
+              <CourseCardMeta courseId={course.id} />
+            </div>
+          </div>
+
+          <div className="p-5">
+            <h3 className="line-clamp-2 font-extrabold text-main">
+              {course.title}
+            </h3>
+            <p className="mt-2 text-sm text-muted">
+              {course.lessons || "Lessons available"} · {course.level || "All levels"}
+            </p>
+            <div className="mt-5 flex items-center justify-between gap-3">
+              <span
+                className={`font-extrabold ${
+                  Number(course.priceValue || 0) === 0
+                    ? "text-emerald-500"
+                    : "text-main"
+                }`}
+              >
+                {Number(course.priceValue || 0) === 0
+                  ? "Free"
+                  : `₹${course.priceValue}`}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  enrolled
+                    ? navigate(`/learning/${course.id}`)
+                    : enrollAndPreview(course)
+                }
+                className={BLUE_BUTTON}
+              >
+                {enrolled ? "Open course" : "View course"}
+              </button>
+            </div>
+          </div>
+        </article>
+      );
+    })}
+  </div>
+)}
+</section>
         <section className="rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-6">
           <div className="mb-5 flex items-center justify-between gap-4">
             <div>
@@ -534,9 +605,13 @@ const Dashboard = () => {
                 </Link>
               ))}
             </div>
-          ) : (
-            <p className="text-sm text-muted">Enrolled courses will appear here.</p>
-          )}
+         ) : (
+  <p className="text-sm text-muted">
+    {coursesLoadFailed
+      ? "Course progress is temporarily unavailable because courses could not be loaded."
+      : "Enrolled courses will appear here."}
+  </p>
+)}
         </section>
 
         <RecommendedForYou />

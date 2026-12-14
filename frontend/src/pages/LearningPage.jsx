@@ -34,6 +34,9 @@ export default function Learning() {
   const { id: courseId } = useParams();
   const { user, updateUser } = useAuth();
   const [learningData, setLearningData] = useState(null);
+  const [isLearningLoading, setIsLearningLoading] = useState(true);
+  const [learningError, setLearningError] = useState("");
+  const [learningRetry, setLearningRetry] = useState(0);
   const [isCelebrityModalOpen, setIsCelebrityModalOpen] = useState(false);
 
   // Captions state
@@ -113,71 +116,116 @@ export default function Learning() {
   }, [currentTime]);
 
   // Fetch learning data
-  useEffect(() => {
-    const fetchLearningData = async () => {
-      try {
-        const token = localStorage.getItem("token");
-        const response = await fetch(`/api/courses/${courseId}/learning`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (response.ok) {
-          const courseData = await response.json();
-          setLearningData(courseData);
+  // Fetch learning data
+useEffect(() => {
+  let cancelled = false;
 
-          const findFullLesson = (id) =>
-            courseData.modules.flatMap((m) => m.lessons).find((l) => l.id === id);
+  const fetchLearningData = async () => {
+    setIsLearningLoading(true);
+    setLearningError("");
+    setLearningData(null);
 
-          const userProgress = user?.purchasedCourses?.find(
-            (course) => course.courseId === parseInt(courseId),
-          )?.progress;
+    try {
+      const token = localStorage.getItem("token");
 
-          let initialLesson = null;
+      const response = await fetch(`/api/courses/${courseId}/learning`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
 
-          if (location?.state?.lessonId) {
-            initialLesson = findFullLesson(location.state.lessonId);
-          }
-          if (!initialLesson && userProgress?.currentLesson?.lessonId) {
-            initialLesson = findFullLesson(userProgress.currentLesson.lessonId);
-          }
-          if (!initialLesson) {
-            const defaultId =
-              courseData.currentLesson?.id || courseData.modules?.[0]?.lessons?.[0]?.id;
-            initialLesson = findFullLesson(defaultId);
-          }
-
-          if (initialLesson) courseData.currentLesson = initialLesson;
-          setLearningData(courseData);
-
-          if (userProgress && initialLesson) {
-            if (!hasRestoredProgressRef.current) {
-              hasRestoredProgressRef.current = true;
-              const savedData = userProgress.lessonData?.[initialLesson.id];
-              if (savedData?.generatedTextContent) {
-                setGeneratedTextContent(savedData.generatedTextContent);
-                if (savedData.aiVideoUrl) setAiVideoUrl(savedData.aiVideoUrl);
-                if (savedData.celebrity) {
-                  setSelectedCelebrity(savedData.celebrity);
-                  lastCelebrityRef.current = savedData.celebrity;
-                }
-              }
-              if (savedData?.watchHistory?.currentTime) {
-                jumpToTimeRef.current = savedData.watchHistory.currentTime;
-              }
-              setLearningData((prev) => ({ ...prev, currentLesson: initialLesson }));
-            }
-          }
-        } else {
-          setLearningData(null);
-        }
-      } catch (error) {
-        console.log(error);
-        setLearningData(null);
+      if (!response.ok) {
+        throw new Error(
+          response.status === 404
+            ? "This course could not be found."
+            : "Unable to load the learning content. Please try again.",
+        );
       }
-    };
-    fetchLearningData();
-    // The initial restore intentionally runs only when the course changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [courseId]);
+
+      const courseData = await response.json();
+
+      if (cancelled) return;
+
+      const findFullLesson = (id) =>
+        courseData.modules.flatMap((m) => m.lessons).find((l) => l.id === id);
+
+      const userProgress = user?.purchasedCourses?.find(
+        (course) => course.courseId === parseInt(courseId),
+      )?.progress;
+
+      let initialLesson = null;
+
+      if (location?.state?.lessonId) {
+        initialLesson = findFullLesson(location.state.lessonId);
+      }
+
+      if (!initialLesson && userProgress?.currentLesson?.lessonId) {
+        initialLesson = findFullLesson(userProgress.currentLesson.lessonId);
+      }
+
+      if (!initialLesson) {
+        const defaultId =
+          courseData.currentLesson?.id || courseData.modules?.[0]?.lessons?.[0]?.id;
+
+        initialLesson = findFullLesson(defaultId);
+      }
+
+      if (initialLesson) {
+        courseData.currentLesson = initialLesson;
+      }
+
+      setLearningData(courseData);
+
+      if (userProgress && initialLesson && !hasRestoredProgressRef.current) {
+        hasRestoredProgressRef.current = true;
+
+        const savedData = userProgress.lessonData?.[initialLesson.id];
+
+        if (savedData?.generatedTextContent) {
+          setGeneratedTextContent(savedData.generatedTextContent);
+
+          if (savedData.aiVideoUrl) {
+            setAiVideoUrl(savedData.aiVideoUrl);
+          }
+
+          if (savedData.celebrity) {
+            setSelectedCelebrity(savedData.celebrity);
+            lastCelebrityRef.current = savedData.celebrity;
+          }
+        }
+
+        if (savedData?.watchHistory?.currentTime) {
+          jumpToTimeRef.current = savedData.watchHistory.currentTime;
+        }
+
+        setLearningData((prev) => ({
+          ...prev,
+          currentLesson: initialLesson,
+        }));
+      }
+    } catch (error) {
+      if (cancelled) return;
+
+      console.error("Error fetching learning data:", error);
+
+      setLearningError(
+        error.message || "Something went wrong while loading this course.",
+      );
+      setLearningData(null);
+    } finally {
+      if (!cancelled) {
+        setIsLearningLoading(false);
+      }
+    }
+  };
+
+  fetchLearningData();
+
+  return () => {
+    cancelled = true;
+  };
+
+  // The initial restore intentionally runs when the course or retry attempt changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [courseId, learningRetry]);
 
   // Reset restore flag on course change
   const openedAIVoiceoverRef = useRef(false);
@@ -949,9 +997,66 @@ export default function Learning() {
   }, [isTranscriptDrawer, currentLesson?.id, aiVideoUrl]);
 
   // Loading state
-  if (!learningData) {
-    return <LoadingSpinner label={t("learning.loading")} />;
-  }
+if (isLearningLoading) {
+  return <LoadingSpinner label={t("learning.loading")} />;
+}
+
+// Error state
+if (learningError) {
+  return (
+    <div className="flex min-h-[60vh] flex-col items-center justify-center px-6 text-center">
+      <div className="mb-4 rounded-full bg-red-500/10 p-4">
+        <Home className="h-8 w-8 text-red-500" />
+      </div>
+
+      <h2 className="text-xl font-bold text-main">
+        Unable to load this course
+      </h2>
+
+      <p className="mt-2 max-w-md text-sm text-muted">
+        {learningError}
+      </p>
+
+      <div className="mt-5 flex flex-wrap justify-center gap-3">
+        <button
+          type="button"
+          onClick={() => setLearningRetry((attempt) => attempt + 1)}
+          className="rounded-xl bg-[#3867D6] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#315BC0]"
+        >
+          Try again
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigate("/courses")}
+          className="rounded-xl border border-border px-5 py-2.5 text-sm font-bold text-main hover:bg-canvas-alt"
+        >
+          Back to courses
+        </button>
+      </div>
+    </div>
+  );
+}
+
+if (!learningData) {
+  return (
+    <div className="flex min-h-[60vh] flex-col items-center justify-center px-6 text-center">
+      <h2 className="text-xl font-bold text-main">
+        Course content unavailable
+      </h2>
+      <p className="mt-2 text-sm text-muted">
+        No learning content is currently available for this course.
+      </p>
+      <button
+        type="button"
+        onClick={() => navigate("/courses")}
+        className="mt-5 rounded-xl bg-[#3867D6] px-5 py-2.5 text-sm font-bold text-white"
+      >
+        Back to courses
+      </button>
+    </div>
+  );
+}
 
   // The transcript is still loading while the video is generating, or while the saved script is
   // waiting for the video's duration to place its sentences.

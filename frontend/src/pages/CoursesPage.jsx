@@ -171,6 +171,7 @@ const CoursesPage = () => {
   const [exploreCourses, setExploreCourses] = useState([]);
   const [myCourses, setMyCourses] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [showFilters, setShowFilters] = useState(false);
   const [filters, setFilters] = useState({ category: [], level: [], price: [] });
@@ -184,23 +185,41 @@ const CoursesPage = () => {
   const [reportLoading, setReportLoading] = useState(false);
 
   const loadCourses = async () => {
-    try {
-      const token = localStorage.getItem("token");
-      const [exploreResponse, myResponse] = await Promise.all([
-        fetch(`${API_BASE_URL}/api/courses`),
-        fetch(`${API_BASE_URL}/api/courses/my-courses`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-      ]);
-      setExploreCourses(await exploreResponse.json());
-      setMyCourses(myResponse.ok ? await myResponse.json() : []);
-    } catch (error) {
-      console.error("Error fetching courses:", error);
-      toast.error("Courses could not be loaded.");
-    } finally {
-      setLoading(false);
+  setLoading(true);
+  setLoadError("");
+
+  try {
+    const token = localStorage.getItem("token");
+
+    const [exploreResponse, myResponse] = await Promise.all([
+      fetch(`${API_BASE_URL}/api/courses`),
+      fetch(`${API_BASE_URL}/api/courses/my-courses`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }),
+    ]);
+
+    if (!exploreResponse.ok || !myResponse.ok) {
+      throw new Error("Unable to load courses.");
     }
-  };
+
+    const exploreData = await exploreResponse.json();
+    const myData = await myResponse.json();
+
+    if (!Array.isArray(exploreData) || !Array.isArray(myData)) {
+      throw new Error("Invalid course data received.");
+    }
+
+    setExploreCourses(exploreData);
+    setMyCourses(myData);
+  } catch (error) {
+    console.error("Error fetching courses:", error);
+    setExploreCourses([]);
+    setMyCourses([]);
+    setLoadError("We couldn't load your courses. Please try again.");
+  } finally {
+    setLoading(false);
+  }
+};
 
   useEffect(() => {
     loadCourses();
@@ -419,7 +438,33 @@ const CoursesPage = () => {
       </div>
     );
   }
-  if (loading) return <LoadingSpinner label="Loading courses" />;
+  if (loading) {
+  return <LoadingSpinner label="Loading courses..." />;
+}
+
+if (loadError) {
+  return (
+    <div className="flex min-h-[60vh] flex-col items-center justify-center px-6 text-center">
+      <AlertTriangle className="mb-4 h-12 w-12 text-red-500" />
+
+      <h2 className="text-xl font-bold text-main">
+        Unable to load courses
+      </h2>
+
+      <p className="mt-2 text-sm text-muted">
+        {loadError}
+      </p>
+
+      <button
+        type="button"
+        onClick={loadCourses}
+        className={`${BLUE_BUTTON} mt-5`}
+      >
+        Try again
+      </button>
+    </div>
+  );
+}
 
   const displayedCourses = activeTab === "my-courses" ? filteredMyCourses : filteredExploreCourses;
 
