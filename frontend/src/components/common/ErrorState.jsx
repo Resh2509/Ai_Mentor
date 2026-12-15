@@ -17,7 +17,7 @@ const ErrorState = ({
     <section
       role="alert"
       className={`flex flex-col items-center justify-center px-4 text-center ${
-        isCompact ? "py-8" : "min-h-[50vh] py-12"
+        isCompact ? "py-8" : "min-h-[calc(100dvh-4rem)] py-12"
       } bg-white dark:bg-[#1A1A1A] ${className}`}
     >
       <div className="mb-4 rounded-full bg-red-100 p-4 dark:bg-red-900/30">

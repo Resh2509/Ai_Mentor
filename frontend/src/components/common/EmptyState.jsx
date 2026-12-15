@@ -18,7 +18,7 @@ const EmptyState = ({
       className={`flex w-full flex-col items-center justify-center text-center px-4 ${
         isCompact
           ? "py-8"
-          : "min-h-[50vh] py-12"
+          : "min-h-[calc(100dvh-4rem)] py-12"
       } ${className}`}
       aria-labelledby="empty-state-title"
     >

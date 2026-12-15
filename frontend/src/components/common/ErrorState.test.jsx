@@ -59,7 +59,7 @@ describe("ErrorState", () => {
   it("supports the full-page variant by default", () => {
     const { container } = render(<ErrorState title="Loading failed" />);
 
-    expect(container.firstChild.className).toContain("min-h-[50vh]");
+    expect(container.firstChild.className).toContain("min-h-[calc(100dvh-4rem)]");
   });
 
   it("calls the secondary action callback when clicked", () => {

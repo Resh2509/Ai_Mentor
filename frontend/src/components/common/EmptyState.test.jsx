@@ -54,6 +54,6 @@ describe("EmptyState", () => {
   it("supports the full-page variant by default", () => {
     const { container } = render(<EmptyState title="No courses" />);
 
-    expect(container.firstChild.className).toContain("min-h-[50vh]");
+    expect(container.firstChild.className).toContain("min-h-[calc(100dvh-4rem)]");
   });
 });
