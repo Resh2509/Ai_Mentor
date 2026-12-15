@@ -30,6 +30,8 @@ import UpcomingLiveSession from "../components/UpcomingLiveSession";
 import RecommendedForYou from "../components/RecommendedForYou";
 import { Helmet } from "react-helmet-async";
 import toast from "react-hot-toast";
+import EmptyState from "../components/common/EmptyState";
+import ErrorState from "../components/common/ErrorState";
 
 const BLUE_BUTTON =
   "inline-flex items-center justify-center gap-2 rounded-xl bg-[#3867D6] px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-blue-600/20 transition hover:-translate-y-0.5 hover:bg-[#315BC0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3867D6] focus-visible:ring-offset-2";
@@ -475,92 +477,83 @@ useEffect(() => {
               </button>
             </div>
           </div>
-{coursesLoadFailed ? (
-  <div
-    role="alert"
-    className="flex w-full flex-col items-center justify-center rounded-2xl border border-red-500/20 bg-red-500/5 px-6 py-10 text-center"
-  >
-    <h3 className="text-lg font-bold text-main">
-      Unable to load courses
-    </h3>
-    <p className="mt-2 text-sm text-muted">
-      We couldn't retrieve the available courses. Please check your connection and try again.
-    </p>
-    <button
-      type="button"
-      onClick={() => setDashboardRetry((attempt) => attempt + 1)}
-      className={`${BLUE_BUTTON} mt-5`}
-    >
-      Try again
-    </button>
-  </div>
-) : courses.length === 0 ? (
-  <p className="w-full py-8 text-center text-sm text-muted">
-    No courses are available right now.
-  </p>
-) : (
-  <div
-    id="dashboardCourseSlider"
-    className="dashboard-course-slider scrollbar-hide flex snap-x gap-5 overflow-x-auto pb-4"
-  >
-    {courses.slice(0, 10).map((course) => {
-      const enrolled = user?.purchasedCourses?.some((entry) =>
-        matchesCourse(entry, course.id),
-      );
-
-      return (
-        <article
-          key={course.id}
-          className="dashboard-course-card group w-[300px] flex-none snap-start overflow-hidden rounded-2xl border border-border bg-card shadow-sm sm:w-[330px]"
-        >
-          <div className="course-artwork-shell relative aspect-[16/9] overflow-hidden">
-            <img
-              src={artworkFor(course.title)}
-              alt={course.title}
-              className="course-artwork h-full w-full object-cover transition duration-300 group-hover:scale-[1.025]"
+          {coursesLoadFailed ? (
+            <ErrorState
+              title="Unable to load courses"
+              message="We couldn't retrieve the available courses. Please check your connection and try again."
+              onRetry={() => setDashboardRetry((attempt) => attempt + 1)}
+              retryLabel="Try again"
+              variant="compact"
             />
-            <div className="absolute bottom-3 right-3">
-              <CourseCardMeta courseId={course.id} />
-            </div>
-          </div>
+          ) : courses.length === 0 ? (
+            <EmptyState
+              title="No courses available"
+              description="Courses will appear here when they become available."
+              variant="compact"
+            />
+          ) : (
+            <div
+              id="dashboardCourseSlider"
+              className="dashboard-course-slider scrollbar-hide flex snap-x gap-5 overflow-x-auto pb-4"
+            >
+              {courses.slice(0, 10).map((course) => {
+                const enrolled = user?.purchasedCourses?.some((entry) =>
+                  matchesCourse(entry, course.id),
+                );
 
-          <div className="p-5">
-            <h3 className="line-clamp-2 font-extrabold text-main">
-              {course.title}
-            </h3>
-            <p className="mt-2 text-sm text-muted">
-              {course.lessons || "Lessons available"} · {course.level || "All levels"}
-            </p>
-            <div className="mt-5 flex items-center justify-between gap-3">
-              <span
-                className={`font-extrabold ${
-                  Number(course.priceValue || 0) === 0
-                    ? "text-emerald-500"
-                    : "text-main"
-                }`}
-              >
-                {Number(course.priceValue || 0) === 0
-                  ? "Free"
-                  : `₹${course.priceValue}`}
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  enrolled
-                    ? navigate(`/learning/${course.id}`)
-                    : enrollAndPreview(course)
-                }
-                className={BLUE_BUTTON}
-              >
-                {enrolled ? "Open course" : "View course"}
-              </button>
+                return (
+                  <article
+                    key={course.id}
+                    className="dashboard-course-card group w-[300px] flex-none snap-start overflow-hidden rounded-2xl border border-border bg-card shadow-sm sm:w-[330px]"
+                  >
+                    <div className="course-artwork-shell relative aspect-[16/9] overflow-hidden">
+                      <img
+                        src={artworkFor(course.title)}
+                        alt={course.title}
+                        className="course-artwork h-full w-full object-cover transition duration-300 group-hover:scale-[1.025]"
+                      />
+                      <div className="absolute bottom-3 right-3">
+                        <CourseCardMeta courseId={course.id} />
+                      </div>
+                    </div>
+
+                    <div className="p-5">
+                      <h3 className="line-clamp-2 font-extrabold text-main">
+                        {course.title}
+                      </h3>
+                      <p className="mt-2 text-sm text-muted">
+                        {course.lessons || "Lessons available"} · {course.level || "All levels"}
+                      </p>
+                      <div className="mt-5 flex items-center justify-between gap-3">
+                        <span
+                          className={`font-extrabold ${
+                            Number(course.priceValue || 0) === 0
+                              ? "text-emerald-500"
+                              : "text-main"
+                          }`}
+                        >
+                          {Number(course.priceValue || 0) === 0
+                            ? "Free"
+                            : `₹${course.priceValue}`}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            enrolled
+                              ? navigate(`/learning/${course.id}`)
+                              : enrollAndPreview(course)
+                          }
+                          className={BLUE_BUTTON}
+                        >
+                          {enrolled ? "Open course" : "View course"}
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
-          </div>
-        </article>
-      );
-    })}
-  </div>
-)}
+          )}
 </section>
         <section className="rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-6">
           <div className="mb-5 flex items-center justify-between gap-4">
@@ -605,13 +598,21 @@ useEffect(() => {
                 </Link>
               ))}
             </div>
-         ) : (
-  <p className="text-sm text-muted">
-    {coursesLoadFailed
-      ? "Course progress is temporarily unavailable because courses could not be loaded."
-      : "Enrolled courses will appear here."}
-  </p>
-)}
+                  ) : coursesLoadFailed ? (
+            <p className="text-sm text-muted" role="status">
+              Course progress is temporarily unavailable because courses could not be loaded.
+            </p>
+          ) : (
+            <EmptyState
+              title="No enrolled courses yet"
+              description="Enroll in a course to see your learning progress here."
+              actionLabel="Explore courses"
+              onAction={() =>
+                navigate("/courses", { state: { activeTab: "explore" } })
+              }
+              variant="compact"
+            />
+          )}
         </section>
 
         <RecommendedForYou />

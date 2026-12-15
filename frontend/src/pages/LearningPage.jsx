@@ -22,6 +22,8 @@ import { buildCuesFromText, hasTranscriptText } from "../service/transcript";
 import FlashcardStudy from "../components/learning/FlashcardStudy";
 import LoadingSpinner from "../components/common/LoadingSpinner";
 import toast from "react-hot-toast";
+import ErrorState from "../components/common/ErrorState";
+import EmptyState from "../components/common/EmptyState";
 
 import { ChevronRight, Home } from "lucide-react";
 
@@ -1001,60 +1003,28 @@ if (isLearningLoading) {
   return <LoadingSpinner label={t("learning.loading")} />;
 }
 
-// Error state
 if (learningError) {
   return (
-    <div className="flex min-h-[60vh] flex-col items-center justify-center px-6 text-center">
-      <div className="mb-4 rounded-full bg-red-500/10 p-4">
-        <Home className="h-8 w-8 text-red-500" />
-      </div>
-
-      <h2 className="text-xl font-bold text-main">
-        Unable to load this course
-      </h2>
-
-      <p className="mt-2 max-w-md text-sm text-muted">
-        {learningError}
-      </p>
-
-      <div className="mt-5 flex flex-wrap justify-center gap-3">
-        <button
-          type="button"
-          onClick={() => setLearningRetry((attempt) => attempt + 1)}
-          className="rounded-xl bg-[#3867D6] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#315BC0]"
-        >
-          Try again
-        </button>
-
-        <button
-          type="button"
-          onClick={() => navigate("/courses")}
-          className="rounded-xl border border-border px-5 py-2.5 text-sm font-bold text-main hover:bg-canvas-alt"
-        >
-          Back to courses
-        </button>
-      </div>
-    </div>
+    <ErrorState
+      title="Unable to load this course"
+      message={learningError}
+      onRetry={() => setLearningRetry((attempt) => attempt + 1)}
+      retryLabel="Try again"
+      secondaryActionLabel="Back to courses"
+      onSecondaryAction={() => navigate("/courses")}
+    />
   );
 }
 
 if (!learningData) {
   return (
-    <div className="flex min-h-[60vh] flex-col items-center justify-center px-6 text-center">
-      <h2 className="text-xl font-bold text-main">
-        Course content unavailable
-      </h2>
-      <p className="mt-2 text-sm text-muted">
-        No learning content is currently available for this course.
-      </p>
-      <button
-        type="button"
-        onClick={() => navigate("/courses")}
-        className="mt-5 rounded-xl bg-[#3867D6] px-5 py-2.5 text-sm font-bold text-white"
-      >
-        Back to courses
-      </button>
-    </div>
+    <EmptyState
+      title="Course content unavailable"
+      description="No learning content is currently available for this course."
+      actionLabel="Back to courses"
+      onAction={() => navigate("/courses")}
+      variant="full-page"
+    />
   );
 }
 
